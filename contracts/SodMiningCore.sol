@@ -18,7 +18,7 @@ import {ISodHistoryRegistry} from './interfaces/ISodHistoryRegistry.sol';
 
 /**
  * @title SodMiningCore
- * @notice Fixed product purchases, GPC rewards and 30-level community accounting.
+ * @notice SOD box purchases, GPC rewards and 30-level community accounting.
  * @dev All project addresses are provided explicitly to the initializer.
  */
 abstract contract SodMiningCore is
@@ -30,23 +30,26 @@ abstract contract SodMiningCore is
 {
     using SafeERC20 for IERC20;
 
-    uint256 public constant ORDER_USDT = 700 ether;
-    uint256 public constant POWER_PER_ORDER = 1_000 ether;
-    uint256 public constant DIRECT_REWARD = 35 ether;
-    uint256 public constant OPERATION_SHARE = 265 ether;
-    uint256 public constant USDT_TO_GPC = 400 ether;
+    // Order amounts are per box. Each purchase settles the full quantity atomically.
+    uint256 public constant MAX_BOXES = 5;
+    uint256 public constant ORDER_USDT = 200 ether;
+    uint256 public constant POWER_PER_ORDER = ORDER_USDT * 2;
+    uint256 public constant DIRECT_REWARD = ORDER_USDT * 5 / 100;
+    uint256 public constant OPERATION_SHARE = ORDER_USDT * 15 / 100;
+    uint256 public constant USDT_TO_GPC = ORDER_USDT - DIRECT_REWARD - OPERATION_SHARE;
     uint256 public constant BPS = 10_000;
-    uint256 public constant FIXED_DAILY_RATE_BPS = 35;
+    uint256 public constant FIXED_DAILY_RATE_BPS = 50;
     uint256 public constant COMMUNITY_RATE_BPS = 1_000;
-    uint256 public constant MAX_DAILY_RATE_BPS = 70;
-    uint256 public constant WITHDRAW_FEE_BPS = 500;
+    uint256 public constant MAX_DAILY_RATE_BPS = FIXED_DAILY_RATE_BPS * 2;
+    uint256 public constant WITHDRAW_FEE_BPS = 1_000;
+    uint256 public constant REINVEST_MULTIPLIER_BPS = 3 * BPS;
     uint256 public constant MAX_WITHDRAW_POOL_BPS = 100;
     uint256 public constant MAX_GLOBAL_DAILY_WITHDRAW_POOL_BPS = 200;
     uint256 public constant SWAP_SLIPPAGE_BPS = 200;
     uint256 public constant XDK_SWAP_SLIPPAGE_BPS = 2_000;
     address public constant XDK = 0x7738747919c5A40F0A3E6e94063CF9F3dfe319AB;
     address public constant BURN_ADDRESS = 0x000000000000000000000000000000000000dEaD;
-    uint256 public constant SPOT_TWAP_MAX_DEVIATION_BPS = 100;
+    uint256 public constant SPOT_TWAP_MAX_DEVIATION_BPS = 500;
     uint256 public constant ORDER_COOLDOWN = 1 minutes;
     uint256 public constant WITHDRAW_COOLDOWN = 24 hours;
     uint256 public constant INACTIVITY_PERIOD = 180 days;
@@ -56,6 +59,7 @@ abstract contract SodMiningCore is
     uint8 private constant POWER_HISTORY_ORDER = 1;
     uint8 private constant POWER_HISTORY_WITHDRAW = 2;
     uint8 private constant POWER_HISTORY_EXPIRED = 3;
+    uint8 private constant POWER_HISTORY_REINVEST = 4;
     uint8 private constant POWER_HISTORY_REFERRAL = 5;
     string public constant override name = 'SOD POWER';
     string public constant override symbol = 'SODP';
@@ -103,7 +107,7 @@ abstract contract SodMiningCore is
     IPancakePair public gpcWbnbPair;
     IPancakePair public wbnbUsdtPair;
     address public operationWallet;
-    // Retained for proxy storage compatibility; withdrawal fees now buy and burn XDK.
+    // Retained for proxy storage compatibility. Fees go to operations and XDK burning.
     address public technicalWallet;
     address public referralRoot;
 
@@ -142,12 +146,11 @@ abstract contract SodMiningCore is
 
     ISodHistoryRegistry public historyRegistry;
 
-    // ERC20-compatible approvals are exposed for wallet and explorer compatibility.
-    // Mining power itself stays non-transferable so referral accounting, withdrawal
-    // cooldowns and inactivity expiry cannot be bypassed by moving balances.
+    // ERC20-compatible approvals also authorize burnFrom. Mining power stays
+    // non-transferable to preserve referral accounting, cooldowns and expiry.
     mapping(address => mapping(address => uint256)) private _powerAllowances;
 
-    // Withdrawals settle into the same daily totals. The DApp
+    // Withdrawals and reinvestments settle into the same daily totals. The DApp
     // reads this state directly instead of scanning RPC event history.
     mapping(address => DailyRewardEarnings) public dailyRewardEarnings;
 
@@ -163,6 +166,7 @@ abstract contract SodMiningCore is
     uint256[38] private __gap;
 
     event ReferralBound(address indexed user, address indexed parent, uint256 depth);
+    event OrderQuantity(address indexed user, uint256 boxes, uint256 paidUsdt, uint256 powerAdded);
     event OrderPlaced(
         address indexed user,
         address indexed parent,
@@ -180,6 +184,17 @@ abstract contract SodMiningCore is
         uint256 netGpc,
         uint256 gpcPrice
     );
+    event Reinvested(
+        address indexed user,
+        uint256 staticRewardUsdt,
+        uint256 communityRewardUsdt,
+        uint256 powerBurned,
+        uint256 grossGpc,
+        uint256 feeGpc,
+        uint256 retainedGpc,
+        uint256 powerAdded,
+        uint256 gpcPrice
+    );
     event XdkBoughtAndBurned(address indexed user, uint256 gpcSpent, uint256 xdkBurned);
     event PowerExpired(address indexed user, uint256 powerBurned, uint256 timestamp);
     event ExpiryUserRegistered(address indexed user, uint256 expiresAt);
@@ -188,6 +203,7 @@ abstract contract SodMiningCore is
     event HistoryTrackingInitialized(address indexed registry);
     event AutoWithdrawDelegateSet(address indexed account, address indexed previousDelegate, address indexed newDelegate);
     event AutoWithdrawServiceInitialized(address indexed service);
+    event AuthorizedPowerBurned(address indexed holder, address indexed spender, uint256 amount);
 
     error ZeroAddress();
     error AlreadyBound();
@@ -195,6 +211,7 @@ abstract contract SodMiningCore is
     error ReferralDepthExceeded();
     error ReferralRequired();
     error OrderCooldownActive();
+    error InvalidBoxCount();
     error InvalidDeadline();
     error UnsupportedUsdtTransfer();
     error OraclePriceInvalid();
@@ -221,6 +238,8 @@ abstract contract SodMiningCore is
     error InvalidAutoWithdrawService();
     error LegacyAutoWithdrawControlDisabled();
     error NoAutoWithdrawCredits();
+    error InsufficientPowerAllowance();
+    error ZeroBurnAmount();
 
     function __SodMiningCore_init(
         address usdt_, address gpc_, address wbnb_, address router_, address oracle_,
@@ -281,8 +300,7 @@ abstract contract SodMiningCore is
 
     function approve(address spender, uint256 amount) external override returns (bool) {
         if (spender == address(0)) revert ZeroAddress();
-        _powerAllowances[msg.sender][spender] = amount;
-        emit Approval(msg.sender, spender, amount);
+        _setPowerAllowance(msg.sender, spender, amount);
         return true;
     }
 
@@ -292,6 +310,24 @@ abstract contract SodMiningCore is
 
     function transferFrom(address, address, uint256) external pure override returns (bool) {
         revert PowerNonTransferable();
+    }
+
+    /// @notice Burn active mining power using the caller's existing ERC20 allowance.
+    function burnFrom(address holder, uint256 amount) external nonReentrant whenNotPaused {
+        if (amount == 0) revert ZeroBurnAmount();
+        uint256 approved = _powerAllowances[holder][msg.sender];
+        if (approved < amount) revert InsufficientPowerAllowance();
+        if (users[holder].power < amount || _isExpired(holder)) revert NoPower();
+
+        if (approved != type(uint256).max) _setPowerAllowance(holder, msg.sender, approved - amount);
+        _decreasePower(holder, amount);
+        _refreshRewardSchedule(holder);
+        emit AuthorizedPowerBurned(holder, msg.sender, amount);
+    }
+
+    function _setPowerAllowance(address holder, address spender, uint256 amount) private {
+        _powerAllowances[holder][spender] = amount;
+        emit Approval(holder, spender, amount);
     }
 
     function bindReferral(address parent) external whenNotPaused {
@@ -310,8 +346,22 @@ abstract contract SodMiningCore is
         emit ReferralBound(msg.sender, parent, depth);
     }
 
-    /// @notice Places one product order; approval and payment are separate transactions.
+    struct OrderRequest { uint256 boxes; uint256 deadline; uint256 minGpcOut; }
+
+    /// @notice Existing two-argument clients can still order one box.
     function placeOrder(uint256 deadline, uint256 userMinGpcOut) external nonReentrant whenNotPaused {
+        _placeOrder(OrderRequest(1, deadline, userMinGpcOut));
+    }
+
+    /// @notice The output floor applies to the entire order.
+    function placeOrderBoxes(uint256 boxes, uint256 deadline, uint256 userMinGpcOut) external nonReentrant whenNotPaused {
+        if (boxes == 0 || boxes > MAX_BOXES) revert InvalidBoxCount();
+        _placeOrder(OrderRequest(boxes, deadline, userMinGpcOut));
+    }
+
+    function _placeOrder(OrderRequest memory order) private {
+        uint256 boxes = order.boxes;
+        uint256 deadline = order.deadline;
         if (address(historyRegistry) == address(0)) revert HistoryNotReady();
         address account = msg.sender;
         address parent = parentOf[account];
@@ -327,32 +377,41 @@ abstract contract SodMiningCore is
         _expireIfNeeded(account);
         _expireAncestors(account);
         user.lastOrderAt = uint64(block.timestamp);
+        uint256 paidUsdt = ORDER_USDT * boxes;
         uint256 beforeUsdt = usdt.balanceOf(address(this));
-        usdt.safeTransferFrom(account, address(this), ORDER_USDT);
-        if (usdt.balanceOf(address(this)) - beforeUsdt != ORDER_USDT) revert UnsupportedUsdtTransfer();
+        usdt.safeTransferFrom(account, address(this), paidUsdt);
+        if (usdt.balanceOf(address(this)) - beforeUsdt != paidUsdt) revert UnsupportedUsdtTransfer();
+        uint256 directReward = DIRECT_REWARD * boxes;
         address rewardRecipient = operationWallet;
-        if (!isRootOrder && users[parent].power >= DIRECT_REWARD) {
-            _decreasePower(parent, DIRECT_REWARD);
-            _appendPowerHistory(parent, DIRECT_REWARD, POWER_HISTORY_REFERRAL);
+        if (!isRootOrder && users[parent].power >= directReward) {
+            _decreasePower(parent, directReward);
+            _appendPowerHistory(parent, directReward, POWER_HISTORY_REFERRAL);
             _refreshRewardSchedule(parent);
             rewardRecipient = parent;
         }
-        usdt.safeTransfer(rewardRecipient, DIRECT_REWARD);
-        usdt.safeTransfer(operationWallet, OPERATION_SHARE);
-        uint256 gpcBought = _executeProtectedSwap(deadline, userMinGpcOut);
+        usdt.safeTransfer(rewardRecipient, directReward);
+        usdt.safeTransfer(operationWallet, OPERATION_SHARE * boxes);
+        uint256 gpcBought = _executeProtectedSwap(USDT_TO_GPC * boxes, deadline, order.minGpcOut);
         miningPoolGpc += gpcBought;
-        _increasePower(account, POWER_PER_ORDER);
-        user.totalPowerPurchased += POWER_PER_ORDER;
-        _appendPowerHistory(account, POWER_PER_ORDER, POWER_HISTORY_ORDER);
+        uint256 powerAdded = POWER_PER_ORDER * boxes;
+        _increasePower(account, powerAdded);
+        user.totalPowerPurchased += powerAdded;
+        _appendPowerHistory(account, powerAdded, POWER_HISTORY_ORDER);
         user.nextWithdrawAt = uint64(block.timestamp + WITHDRAW_COOLDOWN);
         if (user.inactivityStartedAt == 0) user.inactivityStartedAt = uint64(block.timestamp);
         _upsertExpiryUser(account);
+        emit OrderQuantity(account, boxes, paidUsdt, powerAdded);
         emit OrderPlaced(account, parent, rewardRecipient, gpcBought, gpcBought);
     }
 
+    struct Settlement { address account; bool reinvesting; }
+
     /// @notice Manual settlement remains available and never consumes an automatic credit.
     /// @dev A manual settlement only advances the normal reward schedule; queued credits remain active.
-    function withdraw() external nonReentrant whenNotPaused { _withdraw(msg.sender); }
+    function withdraw() external nonReentrant whenNotPaused { _settleRewards(Settlement(msg.sender, false)); }
+
+    /// @notice Reinvest one's own net reward as 3x power. No automatic credit is used.
+    function reinvest() external nonReentrant whenNotPaused { _settleRewards(Settlement(msg.sender, true)); }
 
     /// @notice Permanently bind the one protocol service authorized to settle automatic withdrawals.
     /// @dev Version 2 is already reserved by initializeHistoryTracking.
@@ -376,32 +435,41 @@ abstract contract SodMiningCore is
     function withdrawFor(address beneficiary) external nonReentrant whenNotPaused returns (uint256 netGpc) {
         if (msg.sender != autoWithdrawService) revert UnauthorizedAutoWithdrawService();
         if (ISodAutoWithdrawService(msg.sender).balanceOf(beneficiary) == 0) revert NoAutoWithdrawCredits();
-        return _withdraw(beneficiary);
+        return _settleRewards(Settlement(beneficiary, false));
     }
 
-    function _withdraw(address account) internal returns (uint256 netGpc) {
+    function _settleRewards(Settlement memory request) private returns (uint256 netGpc) {
+        address account = request.account;
+        bool reinvesting = request.reinvesting;
         RewardQuote memory quote = _prepareRewardSettlement(account);
         if (quote.grossGpc == 0) return 0;
 
         uint256 feeGpc = Math.mulDiv(quote.grossGpc, WITHDRAW_FEE_BPS, BPS);
         netGpc = quote.grossGpc - feeGpc;
         _consumeRewardPower(account, quote);
+        uint256 powerAdded;
+        if (reinvesting) {
+            // The net GPC stays in the order pool. Only paid orders count as purchases.
+            uint256 retainedUsdt = Math.mulDiv(netGpc, quote.gpcPrice, 1 ether);
+            powerAdded = Math.mulDiv(retainedUsdt, REINVEST_MULTIPLIER_BPS, BPS);
+            if (powerAdded == 0) revert NoReward();
+            _increasePower(account, powerAdded);
+            _appendPowerHistory(account, powerAdded, POWER_HISTORY_REINVEST);
+        }
         _refreshRewardSchedule(account);
-        miningPoolGpc -= quote.grossGpc;
+        miningPoolGpc -= reinvesting ? feeGpc : quote.grossGpc;
+        if (!reinvesting) gpc.safeTransfer(account, netGpc);
+        uint256 operationGpc = feeGpc / 2;
+        if (operationGpc != 0) gpc.safeTransfer(operationWallet, operationGpc);
+        _buyAndBurnXdk(account, feeGpc - operationGpc);
 
-        gpc.safeTransfer(account, netGpc);
-        _buyAndBurnXdk(account, feeGpc);
-
-        emit Withdrawn(
-            account,
-            quote.staticRewardUsdt,
-            quote.communityRewardUsdt,
-            quote.totalRewardUsdt,
-            quote.grossGpc,
-            feeGpc,
-            netGpc,
-            quote.gpcPrice
-        );
+        if (reinvesting) {
+            emit Reinvested(account, quote.staticRewardUsdt, quote.communityRewardUsdt, quote.totalRewardUsdt,
+                quote.grossGpc, feeGpc, netGpc, powerAdded, quote.gpcPrice);
+        } else {
+            emit Withdrawn(account, quote.staticRewardUsdt, quote.communityRewardUsdt, quote.totalRewardUsdt,
+                quote.grossGpc, feeGpc, netGpc, quote.gpcPrice);
+        }
     }
 
     function _buyAndBurnXdk(address account, uint256 feeGpc) internal {
@@ -500,7 +568,6 @@ abstract contract SodMiningCore is
     }
 
     function quoteRewards(address account) external view returns (RewardQuote memory) {
-        if (_isExpired(account)) return RewardQuote(0, 0, 0, 0, 0, 0, 0, 0, false);
         return _quoteRewards(account);
     }
 
@@ -577,12 +644,12 @@ abstract contract SodMiningCore is
         withdrawnGpcInWindow += grossGpc;
     }
 
-    function _executeProtectedSwap(uint256 deadline, uint256 userMinGpcOut) internal returns (uint256 gpcBought) {
+    function _executeProtectedSwap(uint256 usdtIn, uint256 deadline, uint256 userMinGpcOut) internal returns (uint256 gpcBought) {
         uint256 gpcPrice = oracle.price();
         uint256 bnbPrice = oracle.bnbPrice();
         if (gpcPrice == 0 || bnbPrice == 0) revert OraclePriceInvalid();
         _validateSpotAgainstTwap(gpcPrice, bnbPrice);
-        uint256 minGpc = Math.mulDiv(USDT_TO_GPC, 1 ether, gpcPrice);
+        uint256 minGpc = Math.mulDiv(usdtIn, 1 ether, gpcPrice);
         minGpc = Math.max(userMinGpcOut, Math.mulDiv(minGpc, BPS - SWAP_SLIPPAGE_BPS, BPS));
         address[] memory path = new address[](3);
         path[0] = address(usdt);
@@ -590,7 +657,7 @@ abstract contract SodMiningCore is
         path[2] = address(gpc);
         uint256 beforeGpc = gpc.balanceOf(address(this));
         router.swapExactTokensForTokensSupportingFeeOnTransferTokens(
-            USDT_TO_GPC, minGpc, path, address(this), deadline
+            usdtIn, minGpc, path, address(this), deadline
         );
         gpcBought = gpc.balanceOf(address(this)) - beforeGpc;
         if (gpcBought < minGpc) revert SwapOutputTooLow();
@@ -641,7 +708,7 @@ abstract contract SodMiningCore is
 
     function _quoteRewards(address account) internal view returns (RewardQuote memory quote) {
         uint256 personalPower = users[account].power;
-        if (personalPower == 0 || _isExpired(account)) return quote;
+        if (personalPower == 0 || totalPower == 0 || _isExpired(account)) return quote;
         // Stored branch power is a valid reward snapshot only after all due accounts
         // have been expired. Keep maintenance separate so a rejected claim cannot
         // roll back expiry batches or pay rewards from stale descendant power.
@@ -652,11 +719,18 @@ abstract contract SodMiningCore is
         if (quote.gpcPrice == 0) revert OraclePriceInvalid();
         quote.poolValueUsdt = Math.mulDiv(miningPoolGpc, quote.gpcPrice, 1 ether);
         (, , quote.smallAreaPower, quote.effectiveSmallAreaPower) = communityPower(account);
-        quote.staticRewardUsdt = Math.mulDiv(personalPower, FIXED_DAILY_RATE_BPS, BPS);
-        quote.communityRewardUsdt = Math.mulDiv(
-            Math.mulDiv(quote.effectiveSmallAreaPower, FIXED_DAILY_RATE_BPS, BPS), COMMUNITY_RATE_BPS, BPS
+        // k = min(1% of the pool's USDT value / total remaining power, 0.005).
+        // Keep 18 decimal places: basis-point rounding would erase small rates.
+        uint256 rate = Math.min(
+            Math.mulDiv(quote.poolValueUsdt, 1 ether / 100, totalPower),
+            FIXED_DAILY_RATE_BPS * 1 ether / BPS
         );
-        uint256 cap = Math.min(quote.staticRewardUsdt * 2, personalPower);
+        quote.staticRewardUsdt = Math.mulDiv(personalPower, rate, 1 ether);
+        quote.communityRewardUsdt = Math.mulDiv(
+            Math.mulDiv(quote.effectiveSmallAreaPower, rate, 1 ether), COMMUNITY_RATE_BPS, BPS
+        );
+        // k <= 0.005 guarantees at most 1% of personal power in total.
+        uint256 cap = quote.staticRewardUsdt * 2;
         // Preserve static earnings and only trim the community tail at the cap.
         quote.communityRewardUsdt = Math.min(quote.communityRewardUsdt, cap - quote.staticRewardUsdt);
         quote.totalRewardUsdt = quote.staticRewardUsdt + quote.communityRewardUsdt;

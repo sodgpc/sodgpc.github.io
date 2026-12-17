@@ -11,6 +11,7 @@ contract SodHistoryRegistry is Initializable, Ownable2StepUpgradeable {
     uint8 public constant POWER_HISTORY_ORDER = 1;
     uint8 public constant POWER_HISTORY_WITHDRAW = 2;
     uint8 public constant POWER_HISTORY_EXPIRED = 3;
+    uint8 public constant POWER_HISTORY_REINVEST = 4;
     uint8 public constant POWER_HISTORY_REFERRAL = 5;
     struct HistoryRecord { uint256 amount; uint64 timestamp; uint8 kind; }
     struct HistoryMeta { uint8 next; uint8 count; }
@@ -41,7 +42,7 @@ contract SodHistoryRegistry is Initializable, Ownable2StepUpgradeable {
     function appendPower(address account, uint256 amount, uint8 kind) external {
         if (msg.sender != writer) revert UnauthorizedWriter();
         if (account == address(0)) revert ZeroAddress();
-        if (kind != 1 && kind != 2 && kind != 3 && kind != 5) revert InvalidHistoryKind();
+        if (kind < POWER_HISTORY_ORDER || kind > POWER_HISTORY_REFERRAL) revert InvalidHistoryKind();
         if (amount > type(uint192).max) revert HistoryAmountOverflow();
         if (block.timestamp > type(uint40).max) revert InvalidHistoryTimestamp();
         HistoryMeta storage meta = _meta[account];

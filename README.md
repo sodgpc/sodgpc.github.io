@@ -1,82 +1,73 @@
 # SOD酵素 DApp
 
-H5入口：**[https://sodgpc.github.io/](https://sodgpc.github.io/)**
+使用支持 BNB Smart Chain（链 ID `56`）的钱包打开 [SOD 酵素 H5](https://sodgpc.github.io/)。本仓库提供主网合约源码、ABI、地址与使用说明。
 
-本仓库公开SOD酵素的生产合约源码、ABI、BSC主网地址与使用说明。页面面向手机浏览，连接BNB Smart Chain（chainId `56`）钱包使用。
+## 购买与报单
 
-## V2主网实例
+青之梅·SOD 酵素每盒 10 支，单价 **200 USDT**，每盒增加 **400 个人算力**。每单可选 1 至 5 盒。调整盒数后，页面会重新计算应付金额、授权额度和增加的算力。
 
-2026-09-11在业务尚为空、无需迁移用户状态的前提下，SOD重新部署了一套V2业务代理。Mining、History和AutoWithdraw均使用新的OpenZeppelin Transparent Proxy；Mining已绑定新的History，并一次性绑定新的AutoWithdraw全局服务。
+| 盒数 | 应付 USDT | 增加算力 | 运营 USDT | 直推 USDT | 买入 GPC 的 USDT |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 200 | 400 | 30 | 10 | 160 |
+| 2 | 400 | 800 | 60 | 20 | 320 |
+| 3 | 600 | 1,200 | 90 | 30 | 480 |
+| 4 | 800 | 1,600 | 120 | 40 | 640 |
+| 5 | 1,000 | 2,000 | 150 | 50 | 800 |
 
-| 合约 | 用途 | 代理地址 |
-| --- | --- | --- |
-| `SodMining` | 商品订单、推荐关系、算力与收益结算 | [`0x8dbd06b54c1b81782fF4A127bD919C6c3F0e5168`](https://bscscan.com/address/0x8dbd06b54c1b81782fF4A127bD919C6c3F0e5168) |
-| `SodHistoryRegistry` | 仅由当前Mining写入算力变更记录 | [`0xa67d3d303DB69B102d5660DC76ad834D00735D54`](https://bscscan.com/address/0xa67d3d303DB69B102d5660DC76ad834D00735D54) |
-| `SodAutoWithdraw` | 预付自动提现次数；正余额即生效 | [`0xbF5c04FA9d6849Cd0f9670d5085411d68d5cDeeA`](https://bscscan.com/address/0xbF5c04FA9d6849Cd0f9670d5085411d68d5cDeeA) |
+每单金额的 15% 转入运营钱包，5% 分给直推上级，80% 用于买入 GPC，购得的 GPC 全部进入订单矿池。直推上级每收到 1 USDT 扣除 1 算力。若无上级或上级有效个人算力不足以支付整笔扣减，直推奖励全部转入运营钱包，上级不扣算力。
 
-完整实现地址、ProxyAdmin、部署交易、区块、钱包、资产、路由和交易对见 [addresses.json](addresses.json)。H5和自动执行器只应使用上表代理地址；实现地址仅用于源码与字节码核对。
+1. 连接钱包后，首次使用需核对并绑定有效上级。邀请链接中的 `ref` 或 `invite` 只预填地址，绑定须本人签名。
+2. 在产品页选择盒数，核对支付金额和算力。在钱包中完成所需的 USDT 授权后，再单独确认支付。
+3. 页面调用 `placeOrderBoxes(boxes, deadline, userMinGpcOut)`，以整笔报单获取兑换报价。原 `placeOrder(deadline, userMinGpcOut)` 入口按一盒处理。两次购买至少相隔 1 分钟，成功购买会重置 24 小时的收益结算冷却时间。
 
-价格读取继续复用由原系统维护的Oracle [`0x7c7CdA7C435776815606879390523c6486C0b0fB`](https://bscscan.com/address/0x7c7CdA7C435776815606879390523c6486C0b0fB)。本次没有部署或接管Oracle，其价格观测和治理仍由外部系统负责。
+## 收益、提现与复投
 
-此前空业务套件（Mining `0x2cC3…07B5`、History `0x58c1…29b`、AutoWithdraw `0x30e7…437B`）已弃用，仅作为历史链上记录保留，不再作为前端、执行器或后续业务入口；旧Mining经完整空业务检查后已暂停。History实现代码未改变，因此新History代理复用已部署实现 `0xf51A…E639`；Mining与AutoWithdraw运行V2实现。
+日收益随订单矿池价值与全网剩余算力变化。个人和社区合计的每日毛收益上限为个人剩余算力的 **1%**。
 
-## 治理与执行权限
+- 个人日收益等于个人剩余算力乘以系数 `k`。系数取 `0.005` 和 `订单矿池的 USDT 价值 × 1% ÷ 全网剩余算力` 中的较小值。
+- 小区算力为团队算力扣除最大直推分支后的余额，有效小区算力最多为个人剩余算力的 10 倍。社区日收益为有效小区算力乘以 `k` 再乘以 10%，不超过个人日收益。
+- 预言机提供 GPC 的 USDT 价格。结算按毛收益的 USDT 等值扣除个人算力，并从毛 GPC 中收取 **10%** 手续费。其中 5% 转入运营钱包，另外 5% 买入 XDK 并转入销毁地址。
 
-| 合约 | 业务owner | ProxyAdmin owner |
-| --- | --- | --- |
-| Mining | B792部署钱包 | A502的2/3 Safe |
-| History | B792部署钱包 | A502的2/3 Safe |
-| AutoWithdraw | B792部署钱包 | B792部署钱包 |
+| 结算方式 | 剩余 90% 的用途 |
+| --- | --- |
+| 手动提现 `withdraw()` 或自动提现 | 净 GPC 发送到本人钱包 |
+| 本人选择「3 倍复投」 `reinvest()` | 净 GPC 留在订单矿池，按其 USDT 价值的 3 倍增加本人算力，直推上级无返佣 |
 
-- B792：[`0xB7924467cEce8FD55dA013d8cFe2333173c9C236`](https://bscscan.com/address/0xB7924467cEce8FD55dA013d8cFe2333173c9C236)，带EIP-7702委托代码的私钥控制EOA。
-- A502：[`0xA5026571A9BCfE4B2839fe274EcAbA7f0fc3e684`](https://bscscan.com/address/0xA5026571A9BCfE4B2839fe274EcAbA7f0fc3e684)，2/3 Safe。
-- 自动提现executor：[`0xb7941CA8DB894178d415A48F76085822dC489F16`](https://bscscan.com/address/0xb7941CA8DB894178d415A48F76085822dC489F16)。
+例如，毛收益等值 10 USDT 时，两种方式都会先扣除 10 算力。按精确兑换且不计舍入，提现可收到等值 9 USDT 的 GPC，复投则增加 27 算力，扣除结算消耗后净增加 17 算力。
 
-AutoWithdraw的ProxyAdmin由B792单签控制。Mining虽然固定信任AutoWithdraw代理地址，但该ProxyAdmin仍可替换代理实现；单签私钥泄露会影响次数判断和代领逻辑。这是需要显式接受或后续迁移到多签的高权限风险。
+两种方式共用 24 小时冷却时间和矿池结算额度。每次结算的毛 GPC 最多为当前矿池的 1%，全网每个 24 小时窗口最多结算窗口起始矿池的 2%。连续 180 天未结算的有效算力会过期。首页「今日已结算」按 UTC+8 统计提现和复投净收益，复投部分不进入钱包。算力明细会分开显示结算扣减和复投增加。
 
-## 商品与收益规则
+## 自动提现
 
-产品名为「青之梅·SOD酵素」，规格为“12盒10支装”。每份支付700 USDT并增加1,000个人算力。订单资金分为运营265 USDT、直推35 USDT及400 USDT兑换GPC，兑换所得全部进入Mining订单矿池。推荐人有效个人算力不足35时，35 USDT转运营；达到门槛则发放35 USDT并消耗35算力。
+通过 `buyCredits(credits)` 为本人购买执行次数，单价 **0.0005 BNB**。有余额即进入自动提现队列。次数不可转让、暂停、撤销或退款，耗尽后停止执行。
 
-静态收益按有效个人算力的0.35%计算；社区收益按截断到个人算力10倍的有效小区计算，权重10%，总毛收益最多为静态的2倍。领取按毛收益USDT值消耗个人算力，并按Oracle价格换算GPC，以实际到账为准。每24小时最多手动领取一次，购买会重置领取冷却。
+- 自上次购买或收益结算起满 24 小时，再经过 10 分钟，且满足 `checkAuto` 的条件后，指定执行钱包可调用 `execute(beneficiary)`。
+- 自动提现成功并收到正数净 GPC 才扣 1 次，失败不扣。手动提现或复投不扣次数，会顺延下一次自动执行时间。自动服务不能替用户选择复投。
+- Mining 通过 `autoWithdrawService()` 绑定唯一自动提现代理。只有该代理可调用 `withdrawFor`。旧接口 `setAutoWithdrawDelegate` 和 `buyFor` 调用时会回退。
 
-钱包进入页面后核对推荐关系。明确未绑定时必须由用户填写或确认有效上级，并在钱包中签名；邀请链接中的 `ref` 或 `invite` 只用于预填，不会自动签名或绑定。钱包连接、绑定上级、USDT授权和购买支付是相互独立的确认。
+## 主网合约与权限
 
-## 自动提现V2
+以下代理地址用于 H5 和自动执行服务。Mining 和 History 的升级方案沿用原代理和已有用户状态。AutoWithdraw 继续使用原 V2 实现，其源码中的历史商品参数仅在首次初始化时检查。
 
-V2没有用户级开启或暂停。用户通过 `buyCredits(credits)` 为本人购买不可转让的执行次数，每次价格为 **0.0005 BNB**；正余额立即成为自动执行条件之一。
+| 合约 | 代理地址 | 实现源码 | 升级交易 |
+| --- | --- | --- | --- |
+| Mining | [`0x8dbd06b54c1b81782fF4A127bD919C6c3F0e5168`](https://bscscan.com/address/0x8dbd06b54c1b81782fF4A127bD919C6c3F0e5168) | [`0x5E78232d8F0BCDE1dd4F3438350eFBF291F345a2`](https://bscscan.com/address/0x5E78232d8F0BCDE1dd4F3438350eFBF291F345a2#code) | [查看交易](https://bscscan.com/tx/0xe8562f651c95b93412accddb2e67cc0551c242d1d9329746c9d7495f62586b07) |
+| History | [`0xa67d3d303DB69B102d5660DC76ad834D00735D54`](https://bscscan.com/address/0xa67d3d303DB69B102d5660DC76ad834D00735D54) | [`0xb9e42595fC80b332f56C91BE9d0e1C626647836C`](https://bscscan.com/address/0xb9e42595fC80b332f56C91BE9d0e1C626647836C#code) | [查看交易](https://bscscan.com/tx/0xe8562f651c95b93412accddb2e67cc0551c242d1d9329746c9d7495f62586b07) |
+| AutoWithdraw | [`0xbF5c04FA9d6849Cd0f9670d5085411d68d5cDeeA`](https://bscscan.com/address/0xbF5c04FA9d6849Cd0f9670d5085411d68d5cDeeA) | [`0xdF074657E4f479d53a7A099e9b4461f31658269C`](https://bscscan.com/address/0xdF074657E4f479d53a7A099e9b4461f31658269C#code) | 本次未升级 |
 
-- 用户不能暂停、撤销、转让、主动销毁或退款来停止队列；只有次数耗尽后停止。
-- 冷却条件为上次领取或购买后24小时，再额外等待10分钟。
-- 仅指定executor可调用 `execute(beneficiary)`，净收益固定发送受益人。
-- 只有成功结算正数净GPC才原子扣除1次；失败交易不扣次数。
-- 手动 `withdraw()` 不扣次数，但会刷新领取时间，使后续自动执行顺延。
-- `checkAuto` 同时检查次数、全局服务绑定、有效算力、失活状态、Mining暂停、History、Oracle报价及矿池额度。
+价格来自外部维护的 [Oracle](https://bscscan.com/address/0x7c7CdA7C435776815606879390523c6486C0b0fB)。[地址清单](addresses.json) 列出主网代理、实现、ProxyAdmin、交易、资产和钱包，快照日期为 2026-12-18。当前实现和权限以链上状态为准。
 
-`SodMining.autoWithdrawService()` 已一次性绑定到上表AutoWithdraw代理；`withdrawFor`只接受该服务。旧 `setAutoWithdrawDelegate` 和 `buyFor` 入口仅为ABI兼容保留，调用会回退。
+- [2/3 Safe](https://bscscan.com/address/0xA5026571A9BCfE4B2839fe274EcAbA7f0fc3e684) 管理 Mining 与 History 的 ProxyAdmin。
+- [业务管理钱包](https://bscscan.com/address/0xB7924467cEce8FD55dA013d8cFe2333173c9C236) 为三个合约的业务 owner，并单签管理 AutoWithdraw 的 ProxyAdmin。此权限可替换自动提现实现，影响次数判断和代领逻辑。
+- [自动提现执行钱包](https://bscscan.com/address/0xb7941CA8DB894178d415A48F76085822dC489F16) 负责发起符合条件的自动提现。
 
-## 源码、ABI与编译
+## 源码与本地编译
 
-- `contracts/`：V2生产Solidity源码及接口。
-- `abi/`：与当前源码匹配的四份ABI。
-- `addresses.json`：V2主网实例、外部Oracle、角色及弃用前序实例。
-- `hardhat.config.js`：生产编译参数，不包含网络账户。
-
-使用Node.js 22.13或更新版本。依赖固定为Hardhat `2.28.6`、OpenZeppelin Contracts `4.9.6`及Contracts Upgradeable `4.9.6`；Solidity为 `0.8.21`，`viaIR: true`，优化器 `runs: 100`，目标EVM为 `paris`。
+[`contracts/`](contracts/) 包含 Solidity 源码及接口，[`abi/`](abi/) 包含对应 ABI。使用 Node.js 22.13 或更新版本，在仓库根目录运行以下命令即可编译。
 
 ```sh
 npm ci
 npm run compile
 ```
 
-这些命令只编译源码，不部署合约。
-
-## 链上源码入口
-
-- [Mining V2实现：0x55865Cc0bFBb6be42e8374d046b84D792420A3c8](https://bscscan.com/address/0x55865Cc0bFBb6be42e8374d046b84D792420A3c8#code)
-- [AutoWithdraw V2实现：0xdF074657E4f479d53a7A099e9b4461f31658269C](https://bscscan.com/address/0xdF074657E4f479d53a7A099e9b4461f31658269C#code)
-- [History实现：0xf51A4B17696c96C0A122AA6CAc0aCA8219a6E639](https://bscscan.com/address/0xf51A4B17696c96C0A122AA6CAc0aCA8219a6E639#code)
-
-地址快照日期：2026-09-11。代理可由各自ProxyAdmin治理方升级，当前实现、绑定及权限最终以BSC链上状态为准。部署记录合并、链上验证、前端与执行器地址切换及线上发布产物哈希核验均已完成。
-
-2026-09-18：Mining实现已原地升级，代理地址保持不变。升级交易：[0xcf50a23a8a5faf1a656cd5c4f74c1d9ae3c38ab380c034d534fd6e3a61afa276](https://bscscan.com/tx/0xcf50a23a8a5faf1a656cd5c4f74c1d9ae3c38ab380c034d534fd6e3a61afa276)。
+[编译配置](hardhat.config.js) 使用 Solidity 0.8.21、`viaIR: true`、优化器 `runs: 100` 和 `paris` 目标 EVM。依赖版本为 Hardhat 2.28.6、OpenZeppelin Contracts 4.9.6 和 Contracts Upgradeable 4.9.6。编译不发送链上交易。

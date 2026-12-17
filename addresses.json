@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "project": "SOD 酵素 DApp",
-  "snapshotDate": "2026-09-18",
+  "snapshotDate": "2026-12-18",
   "chainId": 56,
   "network": "BNB Smart Chain",
-  "contractRelease": "V2.1",
+  "contractRelease": "SOD-200U-5BOX",
   "businessStateAtDeployment": "empty",
   "frontendUrl": "https://sodgpc.github.io/",
   "blockExplorerUrl": "https://bscscan.com",
@@ -12,28 +12,34 @@
     "SodMining": {
       "proxyKind": "transparent",
       "proxy": "0x8dbd06b54c1b81782fF4A127bD919C6c3F0e5168",
-      "implementation": "0x55865Cc0bFBb6be42e8374d046b84D792420A3c8",
+      "implementation": "0x5E78232d8F0BCDE1dd4F3438350eFBF291F345a2",
       "proxyAdmin": "0x27650f55055A0AC4A10192e366AAab02Bf0dF766",
       "businessOwner": "0xB7924467cEce8FD55dA013d8cFe2333173c9C236",
       "adminOwner": "0xA5026571A9BCfE4B2839fe274EcAbA7f0fc3e684",
       "deploymentTransaction": "0x07a48e3654665f6ab98fdadcb2fa675a7b0c05379ebb6da57642e50062fd674e",
       "deploymentBlock": 121214627,
       "proxyExplorer": "https://bscscan.com/address/0x8dbd06b54c1b81782fF4A127bD919C6c3F0e5168",
-      "implementationExplorer": "https://bscscan.com/address/0x55865Cc0bFBb6be42e8374d046b84D792420A3c8#code",
-      "upgradeTransaction": "0xcf50a23a8a5faf1a656cd5c4f74c1d9ae3c38ab380c034d534fd6e3a61afa276",
-      "upgradeBlock": 122445741
+      "implementationExplorer": "https://bscscan.com/address/0x5E78232d8F0BCDE1dd4F3438350eFBF291F345a2#code",
+      "upgradeTransaction": "0xe8562f651c95b93412accddb2e67cc0551c242d1d9329746c9d7495f62586b07",
+      "upgradeBlock": 139910578,
+      "implementationDeploymentTransaction": "0xc3f57187e13bc6788052ceac3f7c8e2fd20abd6bbdc84347a5e7836167538d31",
+      "implementationDeploymentBlock": 139907086
     },
     "SodHistoryRegistry": {
       "proxyKind": "transparent",
       "proxy": "0xa67d3d303DB69B102d5660DC76ad834D00735D54",
-      "implementation": "0xf51A4B17696c96C0A122AA6CAc0aCA8219a6E639",
+      "implementation": "0xb9e42595fC80b332f56C91BE9d0e1C626647836C",
       "proxyAdmin": "0xB19A998Da85c23b31614Dc1622A3c2d99086cD81",
       "businessOwner": "0xB7924467cEce8FD55dA013d8cFe2333173c9C236",
       "adminOwner": "0xA5026571A9BCfE4B2839fe274EcAbA7f0fc3e684",
       "deploymentTransaction": "0x74e08052753fa7b647f0aee8e6e0178330ce95e10bd24c3cbc050d521237609d",
       "deploymentBlock": 121214683,
       "proxyExplorer": "https://bscscan.com/address/0xa67d3d303DB69B102d5660DC76ad834D00735D54",
-      "implementationExplorer": "https://bscscan.com/address/0xf51A4B17696c96C0A122AA6CAc0aCA8219a6E639#code"
+      "implementationExplorer": "https://bscscan.com/address/0xb9e42595fC80b332f56C91BE9d0e1C626647836C#code",
+      "implementationDeploymentTransaction": "0xd4ae165da826eff5c206ff72c6bb3b841f4db942e796bebb61469cf6b3166aef",
+      "implementationDeploymentBlock": 139907061,
+      "upgradeTransaction": "0xe8562f651c95b93412accddb2e67cc0551c242d1d9329746c9d7495f62586b07",
+      "upgradeBlock": 139910578
     },
     "SodAutoWithdraw": {
       "proxyKind": "transparent",
@@ -56,7 +62,8 @@
   "assets": {
     "usdt": "0x55d398326f99059fF775485246999027B3197955",
     "gpc": "0xD3c304697f63B279cd314F92c19cDBE5E5b1631A",
-    "wbnb": "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c"
+    "wbnb": "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",
+    "xdk": "0x7738747919c5A40F0A3E6e94063CF9F3dfe319AB"
   },
   "router": "0x10ED43C718714eb63d5aA57B78B54704E256024E",
   "pairs": {
@@ -66,11 +73,12 @@
   "wallets": {
     "operationWallet": "0x7e38D6B55B8C39e24710535a9Be64c81529DAFF9",
     "technicalWallet": "0x11774526E98245D0AFf2bEA8c7D762a00bD29CC1",
-    "referralRoot": "0x7e38D6B55B8C39e24710535a9Be64c81529DAFF9"
+    "referralRoot": "0x7e38D6B55B8C39e24710535a9Be64c81529DAFF9",
+    "burnAddress": "0x000000000000000000000000000000000000dEaD"
   },
   "sourceVerification": {
-    "SodMining": "https://bscscan.com/address/0x55865Cc0bFBb6be42e8374d046b84D792420A3c8#code",
-    "SodHistoryRegistry": "https://bscscan.com/address/0xf51A4B17696c96C0A122AA6CAc0aCA8219a6E639#code",
+    "SodMining": "https://bscscan.com/address/0x5E78232d8F0BCDE1dd4F3438350eFBF291F345a2#code",
+    "SodHistoryRegistry": "https://bscscan.com/address/0xb9e42595fC80b332f56C91BE9d0e1C626647836C#code",
     "SodAutoWithdraw": "https://bscscan.com/address/0xdF074657E4f479d53a7A099e9b4461f31658269C#code"
   },
   "retiredPredecessor": {
@@ -95,5 +103,20 @@
         "proxyAdmin": "0x3E0C3f7e141575a5Aa1336e2c053CcA13f68ab70"
       }
     }
-  }
+  },
+  "productTerms": {
+    "ORDER_USDT": 200,
+    "POWER_PER_ORDER": 400,
+    "MAX_BOXES": 5,
+    "OPERATION_SHARE": 30,
+    "DIRECT_REWARD": 10,
+    "USDT_TO_GPC": 160,
+    "FIXED_DAILY_RATE_BPS": 50,
+    "MAX_DAILY_RATE_BPS": 100,
+    "COMMUNITY_RATE_BPS": 1000,
+    "WITHDRAW_FEE_BPS": 1000,
+    "REINVEST_MULTIPLIER_BPS": 30000,
+    "POWER_HISTORY_REINVEST": 4
+  },
+  "releaseStatus": "VERIFIED"
 }
