@@ -76,6 +76,11 @@
   },
   {
     "inputs": [],
+    "name": "NoAutoReinvestCredits",
+    "type": "error"
+  },
+  {
+    "inputs": [],
     "name": "NoAutoWithdrawCredits",
     "type": "error"
   },
@@ -717,6 +722,19 @@
   },
   {
     "inputs": [],
+    "name": "AUTO_REINVEST_ENABLED",
+    "outputs": [
+      {
+        "internalType": "bool",
+        "name": "",
+        "type": "bool"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
     "name": "BPS",
     "outputs": [
       {
@@ -926,6 +944,19 @@
   {
     "inputs": [],
     "name": "REINVEST_MULTIPLIER_BPS",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "SMALL_AREA_MULTIPLIER",
     "outputs": [
       {
         "internalType": "uint256",
@@ -1783,6 +1814,25 @@
     "inputs": [],
     "name": "reinvest",
     "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "beneficiary",
+        "type": "address"
+      }
+    ],
+    "name": "reinvestFor",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "netGpc",
+        "type": "uint256"
+      }
+    ],
     "stateMutability": "nonpayable",
     "type": "function"
   },

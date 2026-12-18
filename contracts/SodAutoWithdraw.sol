@@ -9,12 +9,12 @@ import {Ownable2StepUpgradeable} from '@openzeppelin/contracts-upgradeable/acces
 import {ReentrancyGuardUpgradeable} from '@openzeppelin/contracts-upgradeable/security/ReentrancyGuardUpgradeable.sol';
 import {ISodMiningAutoWithdraw} from './interfaces/ISodMiningAutoWithdraw.sol';
 
-/// @notice Prepaid, non-transferable credits that automatically schedule SOD withdrawals.
+/// @notice Separate prepaid, non-transferable credits for SOD withdrawals and reinvestments.
 /// @dev Mining is fixed at initialization. Only a positive successful settlement consumes a credit.
 contract SodAutoWithdraw is Initializable, Ownable2StepUpgradeable, ReentrancyGuardUpgradeable, ERC20Upgradeable {
     using Address for address payable;
 
-    uint256 public constant VERSION = 2;
+    uint256 public constant VERSION = 3;
     uint256 public constant CREDIT_PRICE = 0.0005 ether;
     uint256 public constant EXECUTION_DELAY = 10 minutes;
     uint256 public constant WITHDRAW_COOLDOWN = 24 hours;
@@ -27,9 +27,15 @@ contract SodAutoWithdraw is Initializable, Ownable2StepUpgradeable, ReentrancyGu
     address[] private _allUsers;
     mapping(address => bool) public isRegistered;
 
+    // V3 consumes two reserved slots. ERC20 balances and totalSupply remain withdrawal-only.
+    mapping(address => uint256) public reinvestCredits;
+    uint256 public totalReinvestCredits;
+
     event CreditsPurchased(address indexed payer, address indexed beneficiary, uint256 credits, uint256 paidBnb, uint256 executorBnb);
     event CreditsGranted(address indexed beneficiary, uint256 credits);
     event AutoWithdrawalExecuted(address indexed beneficiary, address indexed executor, uint256 netGpc, uint256 remainingCredits);
+    event ReinvestCreditsPurchased(address indexed payer, address indexed beneficiary, uint256 credits, uint256 paidBnb, uint256 executorBnb);
+    event AutoReinvestmentExecuted(address indexed beneficiary, address indexed executor, uint256 netGpc, uint256 remainingCredits);
     event ExecutorUpdated(address indexed previousExecutor, address indexed newExecutor);
 
     error ZeroAddress();
@@ -59,9 +65,11 @@ contract SodAutoWithdraw is Initializable, Ownable2StepUpgradeable, ReentrancyGu
         if (initialExecutor == address(this)) revert InvalidExecutor();
         if (miningAddress.code.length == 0) revert InvalidMining();
         ISodMiningAutoWithdraw candidate = ISodMiningAutoWithdraw(miningAddress);
-        // These checks also work before the Mining proxy receives its delegate upgrade.
+        // Allow either complete product configuration during a staged Mining upgrade.
+        uint256 price = candidate.ORDER_USDT();
+        uint256 power = candidate.POWER_PER_ORDER();
         if (keccak256(bytes(candidate.name())) != keccak256(bytes('SOD POWER')) ||
-            candidate.ORDER_USDT() != 700 ether || candidate.POWER_PER_ORDER() != 1_000 ether ||
+            !(price == 200 ether && power == 400 ether || price == 700 ether && power == 1_000 ether) ||
             candidate.usdt().code.length == 0 || candidate.gpc().code.length == 0) revert InvalidMining();
         __Ownable2Step_init();
         __ReentrancyGuard_init();
@@ -77,7 +85,12 @@ contract SodAutoWithdraw is Initializable, Ownable2StepUpgradeable, ReentrancyGu
 
     /// @notice Purchased credits enter the automatic execution queue immediately.
     function buyCredits(uint256 credits) external payable nonReentrant returns (uint256) {
-        return _purchase(msg.sender, msg.sender, credits);
+        return _purchase(credits, false);
+    }
+
+    /// @notice Only the beneficiary can opt into automatic 3x reinvestment.
+    function buyReinvestCredits(uint256 credits) external payable nonReentrant returns (uint256) {
+        return _purchase(credits, true);
     }
 
     /// @notice Retained for selector compatibility; third parties cannot force credits on a user.
@@ -102,9 +115,19 @@ contract SodAutoWithdraw is Initializable, Ownable2StepUpgradeable, ReentrancyGu
         try mining.historyRegistry() returns (address registry) { return registry != address(0); } catch { return false; }
     }
 
+    /// @notice Older Mining implementations can process withdrawals but cannot accept reinvestments.
+    function isReinvestReady() public view returns (bool) {
+        if (!isMiningReady()) return false;
+        try mining.AUTO_REINVEST_ENABLED() returns (bool supported) { return supported; }
+        catch { return false; }
+    }
+
     /// @notice Advisory eligibility. Execution still validates prices and all Mining guards atomically.
     function checkAuto(address beneficiary) public view returns (bool) {
-        if (balanceOf(beneficiary) == 0 || !isMiningReady()) return false;
+        bool reinvesting = reinvestCredits[beneficiary] > 0;
+        if (reinvesting) {
+            if (!isReinvestReady()) return false;
+        } else if (balanceOf(beneficiary) == 0 || !isMiningReady()) return false;
 
         try mining.users(beneficiary) returns (uint256 power, uint256, uint256, uint64, uint64 nextWithdrawAt, uint64 inactivityStartedAt) {
             if (power == 0 || nextWithdrawAt == 0 || inactivityStartedAt == 0 ||
@@ -114,6 +137,15 @@ contract SodAutoWithdraw is Initializable, Ownable2StepUpgradeable, ReentrancyGu
 
         try mining.quoteRewards(beneficiary) returns (ISodMiningAutoWithdraw.RewardQuote memory quote) {
             if (quote.totalRewardUsdt == 0 || quote.grossGpc == 0) return false;
+            // Mining rounds retained USDT before applying the 3x multiplier. Keep dust
+            // out of the execution page when a withdrawal could pay but a reinvestment cannot.
+            if (reinvesting) {
+                try mining.WITHDRAW_FEE_BPS() returns (uint256 feeBps) {
+                    if (feeBps >= BPS) return false;
+                    uint256 net = quote.grossGpc - Math.mulDiv(quote.grossGpc, feeBps, BPS);
+                    if (Math.mulDiv(net, quote.gpcPrice, 1 ether) == 0) return false;
+                } catch { return false; }
+            }
             return _hasPoolCapacity(quote.grossGpc);
         } catch { return false; }
     }
@@ -134,12 +166,21 @@ contract SodAutoWithdraw is Initializable, Ownable2StepUpgradeable, ReentrancyGu
         return used <= capacity && grossGpc <= capacity - used;
     }
 
+    /// @notice Reinvestment takes precedence until depleted. A failed attempt never falls back
+    /// to a withdrawal. Mining advances one shared cooldown for either settlement.
     function execute(address beneficiary) external onlyExecutor nonReentrant returns (uint256 netGpc) {
         if (!checkAuto(beneficiary)) revert AutoWithdrawalNotReady();
-        netGpc = mining.withdrawFor(beneficiary);
+        bool reinvesting = reinvestCredits[beneficiary] != 0;
+        netGpc = reinvesting ? mining.reinvestFor(beneficiary) : mining.withdrawFor(beneficiary);
         if (netGpc == 0) revert NoNetReward();
-        _burn(beneficiary, 1);
-        emit AutoWithdrawalExecuted(beneficiary, msg.sender, netGpc, balanceOf(beneficiary));
+        if (reinvesting) {
+            --totalReinvestCredits;
+            uint256 remaining = --reinvestCredits[beneficiary];
+            emit AutoReinvestmentExecuted(beneficiary, msg.sender, netGpc, remaining);
+        } else {
+            _burn(beneficiary, 1);
+            emit AutoWithdrawalExecuted(beneficiary, msg.sender, netGpc, balanceOf(beneficiary));
+        }
     }
 
     /// @notice Scan at most limit registered users. nextOffset advances across ineligible users too.
@@ -174,15 +215,21 @@ contract SodAutoWithdraw is Initializable, Ownable2StepUpgradeable, ReentrancyGu
         emit ExecutorUpdated(previousExecutor, newExecutor);
     }
 
-    function _purchase(address payer, address beneficiary, uint256 credits) private returns (uint256) {
-        if (beneficiary == address(0)) revert ZeroAddress();
+    function _purchase(uint256 credits, bool reinvesting) private returns (uint256) {
         if (credits == 0) revert InvalidCredits();
         if (msg.value != credits * CREDIT_PRICE) revert IncorrectPayment();
-        if (!isMiningReady()) revert MiningNotReady();
-        _mint(beneficiary, credits);
-        _register(beneficiary);
+        if (reinvesting) {
+            if (!isReinvestReady()) revert MiningNotReady();
+            reinvestCredits[msg.sender] += credits;
+            totalReinvestCredits += credits;
+            emit ReinvestCreditsPurchased(msg.sender, msg.sender, credits, msg.value, msg.value);
+        } else {
+            if (!isMiningReady()) revert MiningNotReady();
+            _mint(msg.sender, credits);
+            emit CreditsPurchased(msg.sender, msg.sender, credits, msg.value, msg.value);
+        }
+        _register(msg.sender);
         executor.sendValue(msg.value);
-        emit CreditsPurchased(payer, beneficiary, credits, msg.value, msg.value);
         return credits;
     }
 
@@ -197,5 +244,5 @@ contract SodAutoWithdraw is Initializable, Ownable2StepUpgradeable, ReentrancyGu
         if (from != address(0) && to != address(0)) revert TransfersDisabled();
     }
 
-    uint256[44] private __gap;
+    uint256[42] private __gap;
 }

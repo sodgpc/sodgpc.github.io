@@ -20,6 +20,8 @@ interface ISodMiningAutoWithdraw {
     function ORDER_USDT() external view returns (uint256);
     function POWER_PER_ORDER() external view returns (uint256);
     function autoWithdrawService() external view returns (address);
+    function AUTO_REINVEST_ENABLED() external view returns (bool);
+    function WITHDRAW_FEE_BPS() external view returns (uint256);
     function paused() external view returns (bool);
     function historyRegistry() external view returns (address);
     function users(address account) external view returns (
@@ -32,4 +34,5 @@ interface ISodMiningAutoWithdraw {
     function withdrawWindowPoolBase() external view returns (uint256);
     function withdrawnGpcInWindow() external view returns (uint256);
     function withdrawFor(address beneficiary) external returns (uint256 netGpc);
+    function reinvestFor(address beneficiary) external returns (uint256 netGpc);
 }

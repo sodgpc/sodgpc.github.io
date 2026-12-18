@@ -4,7 +4,7 @@
   "snapshotDate": "2026-12-18",
   "chainId": 56,
   "network": "BNB Smart Chain",
-  "contractRelease": "SOD-200U-5BOX",
+  "contractRelease": "SOD-AUTO-REINVEST-V3",
   "businessStateAtDeployment": "empty",
   "frontendUrl": "https://sodgpc.github.io/",
   "blockExplorerUrl": "https://bscscan.com",
@@ -12,18 +12,19 @@
     "SodMining": {
       "proxyKind": "transparent",
       "proxy": "0x8dbd06b54c1b81782fF4A127bD919C6c3F0e5168",
-      "implementation": "0x5E78232d8F0BCDE1dd4F3438350eFBF291F345a2",
+      "implementation": "0x255557318776E524A56460eE0f3dF579054f311e",
       "proxyAdmin": "0x27650f55055A0AC4A10192e366AAab02Bf0dF766",
       "businessOwner": "0xB7924467cEce8FD55dA013d8cFe2333173c9C236",
       "adminOwner": "0xA5026571A9BCfE4B2839fe274EcAbA7f0fc3e684",
       "deploymentTransaction": "0x07a48e3654665f6ab98fdadcb2fa675a7b0c05379ebb6da57642e50062fd674e",
       "deploymentBlock": 121214627,
       "proxyExplorer": "https://bscscan.com/address/0x8dbd06b54c1b81782fF4A127bD919C6c3F0e5168",
-      "implementationExplorer": "https://bscscan.com/address/0x5E78232d8F0BCDE1dd4F3438350eFBF291F345a2#code",
-      "upgradeTransaction": "0xe8562f651c95b93412accddb2e67cc0551c242d1d9329746c9d7495f62586b07",
-      "upgradeBlock": 139910578,
-      "implementationDeploymentTransaction": "0xc3f57187e13bc6788052ceac3f7c8e2fd20abd6bbdc84347a5e7836167538d31",
-      "implementationDeploymentBlock": 139907086
+      "implementationExplorer": "https://bscscan.com/address/0x255557318776E524A56460eE0f3dF579054f311e#code",
+      "upgradeTransaction": "0xa4021c2c978959b3d04596648f277f4854b5a5b812b966456271257d3fd16f12",
+      "upgradeBlock": 139983405,
+      "implementationDeploymentTransaction": "0xcb659df9974563cd4fdb70ed69f0c352e9bf089150cee680c383b1a538440a8c",
+      "implementationDeploymentBlock": 139979837,
+      "runtimeHash": "0x8febfce93c9d821146937193927b68eebc214b30bfb2db0319b07186507a61f0"
     },
     "SodHistoryRegistry": {
       "proxyKind": "transparent",
@@ -39,19 +40,25 @@
       "implementationDeploymentTransaction": "0xd4ae165da826eff5c206ff72c6bb3b841f4db942e796bebb61469cf6b3166aef",
       "implementationDeploymentBlock": 139907061,
       "upgradeTransaction": "0xe8562f651c95b93412accddb2e67cc0551c242d1d9329746c9d7495f62586b07",
-      "upgradeBlock": 139910578
+      "upgradeBlock": 139910578,
+      "runtimeHash": "0xef444ce72cabd9709378f033d57f36293ae5c188f2b100ef0cb19fc2f5c69d22"
     },
     "SodAutoWithdraw": {
       "proxyKind": "transparent",
       "proxy": "0xbF5c04FA9d6849Cd0f9670d5085411d68d5cDeeA",
-      "implementation": "0xdF074657E4f479d53a7A099e9b4461f31658269C",
+      "implementation": "0xf4011012Bda151c85c51A7B65859Edf83E6Bf072",
       "proxyAdmin": "0x2349526957A1B12b60ab881E010a60a0B922734a",
       "businessOwner": "0xB7924467cEce8FD55dA013d8cFe2333173c9C236",
       "adminOwner": "0xB7924467cEce8FD55dA013d8cFe2333173c9C236",
       "deploymentTransaction": "0x396b2c6b28187d72db4ac3294407ff772a558622839876826f5a7b369063e944",
       "deploymentBlock": 121214869,
       "proxyExplorer": "https://bscscan.com/address/0xbF5c04FA9d6849Cd0f9670d5085411d68d5cDeeA",
-      "implementationExplorer": "https://bscscan.com/address/0xdF074657E4f479d53a7A099e9b4461f31658269C#code"
+      "implementationExplorer": "https://bscscan.com/address/0xf4011012Bda151c85c51A7B65859Edf83E6Bf072#code",
+      "runtimeHash": "0x34d17e5b023201479a3f8b3f19cec4d0d97e2f8bbd36defcb8d445a7afb8aa62",
+      "implementationDeploymentTransaction": "0xeb07f638a5f1e1f86f6185fb1e5aa034296c21799718c77d062b3a05f5be7e55",
+      "implementationDeploymentBlock": 139979864,
+      "upgradeTransaction": "0x5632b2d2c4e7d7709fdd78ab9a4c1e48a66aebe1a2183dfcabaf455d89e99104",
+      "upgradeBlock": 139981512
     }
   },
   "executor": "0xb7941CA8DB894178d415A48F76085822dC489F16",
@@ -77,9 +84,9 @@
     "burnAddress": "0x000000000000000000000000000000000000dEaD"
   },
   "sourceVerification": {
-    "SodMining": "https://bscscan.com/address/0x5E78232d8F0BCDE1dd4F3438350eFBF291F345a2#code",
+    "SodMining": "https://bscscan.com/address/0x255557318776E524A56460eE0f3dF579054f311e#code",
     "SodHistoryRegistry": "https://bscscan.com/address/0xb9e42595fC80b332f56C91BE9d0e1C626647836C#code",
-    "SodAutoWithdraw": "https://bscscan.com/address/0xdF074657E4f479d53a7A099e9b4461f31658269C#code"
+    "SodAutoWithdraw": "https://bscscan.com/address/0xf4011012Bda151c85c51A7B65859Edf83E6Bf072#code"
   },
   "retiredPredecessor": {
     "reason": "业务未开始；旧空业务实例由全新V2代理套件替代，不再作为前端或执行器入口",
@@ -112,11 +119,18 @@
     "DIRECT_REWARD": 10,
     "USDT_TO_GPC": 160,
     "FIXED_DAILY_RATE_BPS": 50,
-    "MAX_DAILY_RATE_BPS": 100,
+    "MAX_DAILY_RATE_BPS": 75,
     "COMMUNITY_RATE_BPS": 1000,
+    "SMALL_AREA_MULTIPLIER": 5,
     "WITHDRAW_FEE_BPS": 1000,
     "REINVEST_MULTIPLIER_BPS": 30000,
     "POWER_HISTORY_REINVEST": 4
   },
-  "releaseStatus": "VERIFIED"
+  "releaseStatus": "VERIFIED",
+  "automaticSettlement": {
+    "version": 3,
+    "creditPriceBnb": "0.0005",
+    "executionDelaySeconds": 600,
+    "reinvestFirst": true
+  }
 }

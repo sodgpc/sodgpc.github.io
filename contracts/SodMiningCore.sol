@@ -40,7 +40,10 @@ abstract contract SodMiningCore is
     uint256 public constant BPS = 10_000;
     uint256 public constant FIXED_DAILY_RATE_BPS = 50;
     uint256 public constant COMMUNITY_RATE_BPS = 1_000;
-    uint256 public constant MAX_DAILY_RATE_BPS = FIXED_DAILY_RATE_BPS * 2;
+    uint256 public constant SMALL_AREA_MULTIPLIER = 5;
+    uint256 public constant MAX_DAILY_RATE_BPS =
+        FIXED_DAILY_RATE_BPS + FIXED_DAILY_RATE_BPS * SMALL_AREA_MULTIPLIER * COMMUNITY_RATE_BPS / BPS;
+    bool public constant AUTO_REINVEST_ENABLED = true;
     uint256 public constant WITHDRAW_FEE_BPS = 1_000;
     uint256 public constant REINVEST_MULTIPLIER_BPS = 3 * BPS;
     uint256 public constant MAX_WITHDRAW_POOL_BPS = 100;
@@ -238,6 +241,7 @@ abstract contract SodMiningCore is
     error InvalidAutoWithdrawService();
     error LegacyAutoWithdrawControlDisabled();
     error NoAutoWithdrawCredits();
+    error NoAutoReinvestCredits();
     error InsufficientPowerAllowance();
     error ZeroBurnAmount();
 
@@ -413,7 +417,7 @@ abstract contract SodMiningCore is
     /// @notice Reinvest one's own net reward as 3x power. No automatic credit is used.
     function reinvest() external nonReentrant whenNotPaused { _settleRewards(Settlement(msg.sender, true)); }
 
-    /// @notice Permanently bind the one protocol service authorized to settle automatic withdrawals.
+    /// @notice Permanently bind the single service authorized to settle prepaid automated rewards.
     /// @dev Version 2 is already reserved by initializeHistoryTracking.
     function initializeAutoWithdrawService(address service) external reinitializer(3) onlyOwner {
         if (service == address(0) || service.code.length == 0) revert InvalidAutoWithdrawService();
@@ -436,6 +440,13 @@ abstract contract SodMiningCore is
         if (msg.sender != autoWithdrawService) revert UnauthorizedAutoWithdrawService();
         if (ISodAutoWithdrawService(msg.sender).balanceOf(beneficiary) == 0) revert NoAutoWithdrawCredits();
         return _settleRewards(Settlement(beneficiary, false));
+    }
+
+    /// @notice An automatic withdrawal credit never authorizes a reinvestment.
+    function reinvestFor(address beneficiary) external nonReentrant whenNotPaused returns (uint256 netGpc) {
+        if (msg.sender != autoWithdrawService) revert UnauthorizedAutoWithdrawService();
+        if (ISodAutoWithdrawService(msg.sender).reinvestCredits(beneficiary) == 0) revert NoAutoReinvestCredits();
+        return _settleRewards(Settlement(beneficiary, true));
     }
 
     function _settleRewards(Settlement memory request) private returns (uint256 netGpc) {
@@ -581,8 +592,7 @@ abstract contract SodMiningCore is
         if (heap.length != 0) largestBranchPower = branchPower[account][heap[0]];
         smallArea = total - largestBranchPower;
 
-        uint256 tenTimesPersonal = users[account].power * 10;
-        effectiveSmallArea = Math.min(smallArea, tenTimesPersonal);
+        effectiveSmallArea = Math.min(smallArea, users[account].power * SMALL_AREA_MULTIPLIER);
     }
 
     function directReferralCount(address account) external view returns (uint256) {
@@ -729,10 +739,9 @@ abstract contract SodMiningCore is
         quote.communityRewardUsdt = Math.mulDiv(
             Math.mulDiv(quote.effectiveSmallAreaPower, rate, 1 ether), COMMUNITY_RATE_BPS, BPS
         );
-        // k <= 0.005 guarantees at most 1% of personal power in total.
-        uint256 cap = quote.staticRewardUsdt * 2;
-        // Preserve static earnings and only trim the community tail at the cap.
-        quote.communityRewardUsdt = Math.min(quote.communityRewardUsdt, cap - quote.staticRewardUsdt);
+        // Bound the bonus against the rounded personal reward as well as the raw power.
+        // 5 x 10% = 50% extra at every k, at most 0.75% of power in total.
+        quote.communityRewardUsdt = Math.min(quote.communityRewardUsdt, quote.staticRewardUsdt / 2);
         quote.totalRewardUsdt = quote.staticRewardUsdt + quote.communityRewardUsdt;
         quote.grossGpc = Math.mulDiv(quote.totalRewardUsdt, 1 ether, quote.gpcPrice);
     }
