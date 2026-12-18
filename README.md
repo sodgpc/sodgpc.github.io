@@ -12,9 +12,15 @@
 
 ## 收益、提现与复投
 
-个人日收益等于个人剩余算力乘以系数 `k`。系数取 `0.005` 和 `订单矿池的 USDT 价值 × 1% ÷ 全网剩余算力` 中的较小值。
+**个人日收益上限为估算本金的 1%**，按扣除手续费前的金额计算。估算本金为当前剩余算力 ÷ 2，仅用于估算收益比例，不代表实际投入金额或可提现余额。
 
-团队算力扣除最大直推分支后得到小区算力。有效小区算力最多为个人剩余算力的 **5 倍**。社区日收益为有效小区算力乘以 `k` 再乘以 10%，最多为个人日收益的一半。个人和社区合计最高为个人日收益的 **1.5 倍**，即每天最多为个人剩余算力的 **0.75%**，实际收益随矿池价值和全网算力变化。
+个人日毛收益等于当前剩余算力乘以系数 `k`。系数取 `0.005` 和 `订单矿池的 USDT 价值 × 1% ÷ 全网剩余算力` 中的较小值。
+
+例如，报单 1,000 USDT 获得 2,000 初始算力。若当前仍有 2,000 算力，估算本金为 1,000 USDT。系数达到上限时，个人日毛收益最高为 `2,000 × 0.005 = 10 USDT` 等值的 GPC。实际金额随剩余算力和系数变化。
+
+**社区收益另计。** 团队算力扣除最大直推分支后得到小区算力。有效小区算力最多为个人剩余算力的 **5 倍**。社区日收益为有效小区算力乘以 `k` 再乘以 10%，最多为个人日收益的一半。个人和社区合计最高为个人日收益的 **1.5 倍**。
+
+Personal daily rewards before fees are capped at **1% of estimated principal**. Estimated principal equals half of remaining personal power and is used only to express the rate. For example, 2,000 remaining power corresponds to an estimated principal of 1,000 USDT. At the maximum coefficient of 0.005, personal daily rewards are worth 10 USDT in GPC before fees. Community rewards are calculated separately. Combined rewards can reach at most 1.5 times the personal reward.
 
 按预言机价格将毛收益折为 USDT，结算时扣除等值个人算力。每次收取毛 GPC 的 **10%** 作为手续费，其中 5% 转入运营钱包，另外 5% 买入 XDK 并转入销毁地址。
 
